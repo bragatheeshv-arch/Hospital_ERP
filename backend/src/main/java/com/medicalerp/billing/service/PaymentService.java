@@ -320,8 +320,14 @@ public class PaymentService {
     private String nextReceiptNumber(Instant receivedAt) {
         LocalDate day = LocalDate.ofInstant(receivedAt, ZoneOffset.UTC);
         String prefix = "RCPT-" + day.format(DateTimeFormatter.BASIC_ISO_DATE) + "-";
+        String scope = "RECEIPT:" + day;
+        // Self-heal: raise the sequence floor past any receipt already in the
+        // table (e.g. hand-written seed rows) so allocation cannot collide.
+        paymentRepository.findFirstByReceiptNumberStartingWithOrderByReceiptNumberDesc(prefix)
+                .ifPresent(existing -> numberGenerator.advanceScopeToAtLeast(scope,
+                        numericSuffix(existing.getReceiptNumber())));
         for (int attempt = 0; attempt < 5; attempt++) {
-            long sequence = numberGenerator.next("RECEIPT:" + day);
+            long sequence = numberGenerator.next(scope);
             String candidate = prefix + String.format(Locale.ROOT, "%06d", sequence);
             if (!paymentRepository.existsByReceiptNumber(candidate)) {
                 return candidate;
@@ -333,6 +339,18 @@ public class PaymentService {
     private void assertAccess(Invoice invoice) {
         SecurityUtils.assertBranchAccess(invoice.getBranchId());
         SecurityUtils.assertOrganizationAccess(invoice.getOrganizationId());
+    }
+
+    private static long numericSuffix(String number) {
+        int dash = number.lastIndexOf('-');
+        if (dash < 0 || dash == number.length() - 1) {
+            return 0;
+        }
+        try {
+            return Long.parseLong(number.substring(dash + 1));
+        } catch (NumberFormatException ex) {
+            return 0;
+        }
     }
 
     private PageRequest pageRequest(int page, int size) {

@@ -26,6 +26,29 @@ public class BillingNumberGenerator {
         this.entityManager = entityManager;
     }
 
+    /**
+     * Raises the scope floor to at least {@code minimum} without consuming a
+     * number. Used to self-heal sequences that lag behind pre-existing
+     * documents (e.g. rows inserted by seeders with hand-written numbers):
+     * afterwards {@link #next(String)} can never reissue an existing suffix.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void advanceScopeToAtLeast(String scopeKey, long minimum) {
+        if (minimum < 1) {
+            return;
+        }
+        Timestamp now = Timestamp.from(Instant.now());
+        entityManager.createNativeQuery("""
+                        INSERT INTO billing_number_sequences (scope_key, next_value, created_at, updated_at)
+                        VALUES (:scopeKey, :minimum, :now, :now)
+                        ON DUPLICATE KEY UPDATE next_value = GREATEST(next_value, :minimum), updated_at = :now
+                        """)
+                .setParameter("scopeKey", scopeKey)
+                .setParameter("minimum", minimum)
+                .setParameter("now", now)
+                .executeUpdate();
+    }
+
     @Transactional(propagation = Propagation.MANDATORY)
     public long next(String scopeKey) {
         Timestamp now = Timestamp.from(Instant.now());

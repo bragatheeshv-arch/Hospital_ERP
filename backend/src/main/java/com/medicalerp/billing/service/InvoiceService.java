@@ -301,14 +301,32 @@ public class InvoiceService {
             code = code.substring(0, 16);
         }
         String prefix = "INV-" + code + "-" + today.getYear() + "-";
+        String scope = "INVOICE:" + branch.getId() + ":" + today.getYear();
+        // Self-heal: raise the sequence floor past any number already in the
+        // table (e.g. hand-written seed rows) so allocation cannot collide.
+        invoiceRepository.findFirstByInvoiceNumberStartingWithOrderByInvoiceNumberDesc(prefix)
+                .ifPresent(existing -> numberGenerator.advanceScopeToAtLeast(scope,
+                        numericSuffix(existing.getInvoiceNumber())));
         for (int attempt = 0; attempt < 5; attempt++) {
-            long sequence = numberGenerator.next("INVOICE:" + branch.getId() + ":" + today.getYear());
+            long sequence = numberGenerator.next(scope);
             String candidate = prefix + String.format(Locale.ROOT, "%06d", sequence);
             if (!invoiceRepository.existsByInvoiceNumber(candidate)) {
                 return candidate;
             }
         }
         throw ApiException.conflict("Unable to allocate a unique invoice number");
+    }
+
+    private static long numericSuffix(String number) {
+        int dash = number.lastIndexOf('-');
+        if (dash < 0 || dash == number.length() - 1) {
+            return 0;
+        }
+        try {
+            return Long.parseLong(number.substring(dash + 1));
+        } catch (NumberFormatException ex) {
+            return 0;
+        }
     }
 
     private PageRequest pageRequest(int page, int size, String sortProperty) {

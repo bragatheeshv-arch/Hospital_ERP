@@ -9,10 +9,13 @@ import org.springframework.data.repository.query.Param;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 
 public interface PaymentRepository extends JpaRepository<Payment, Long>, JpaSpecificationExecutor<Payment> {
 
     boolean existsByReceiptNumber(String receiptNumber);
+
+    Optional<Payment> findFirstByReceiptNumberStartingWithOrderByReceiptNumberDesc(String prefix);
 
     boolean existsByInvoiceId(Long invoiceId);
 

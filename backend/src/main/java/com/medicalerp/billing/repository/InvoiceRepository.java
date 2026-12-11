@@ -20,6 +20,8 @@ public interface InvoiceRepository extends JpaRepository<Invoice, Long>, JpaSpec
 
     Optional<Invoice> findByInvoiceNumber(String invoiceNumber);
 
+    Optional<Invoice> findFirstByInvoiceNumberStartingWithOrderByInvoiceNumberDesc(String prefix);
+
     long countByBranchIdAndStatus(Long branchId, InvoiceStatus status);
 
     /** Row lock used by payment, refund and cancellation so money invariants hold under concurrency. */

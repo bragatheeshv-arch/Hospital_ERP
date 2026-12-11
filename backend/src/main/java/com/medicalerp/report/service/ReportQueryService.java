@@ -14,7 +14,9 @@ import jakarta.persistence.Query;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.DefaultTransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -28,19 +30,22 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Supplier;
 
 /**
  * All report figures are computed by native SQL against tables owned by other
  * lanes. Nothing here references their JPA entities, so this package compiles
  * independently of every other lane.
  *
- * <p>Resilience contract: every aggregate is executed inside a try/catch. A
- * missing table/column (a lane that has not landed yet) yields 0 / an empty
- * list and one WARN log per query name — dashboards keep serving while the
- * system is built up in migration order V3..V9.</p>
+ * <p>Resilience contract: every aggregate runs in its OWN transaction
+ * (REQUIRES_NEW). A missing table/column (a lane that has not landed yet)
+ * yields 0 / an empty list and one WARN log per query name — dashboards keep
+ * serving while the system is built up in migration order V3..V9. Per-query
+ * transactions matter: a failed native query inside a shared transaction
+ * marks it rollback-only, and catching the exception does not clear that
+ * (the request then dies at commit with UnexpectedRollbackException).</p>
  */
 @Service
-@Transactional(readOnly = true)
 public class ReportQueryService {
 
     private static final Logger log = LoggerFactory.getLogger(ReportQueryService.class);
@@ -57,6 +62,12 @@ public class ReportQueryService {
 
     @PersistenceContext
     private EntityManager em;
+
+    private final PlatformTransactionManager txManager;
+
+    public ReportQueryService(PlatformTransactionManager txManager) {
+        this.txManager = txManager;
+    }
 
     /** Query names already logged, so a broken table warns once instead of per request. */
     private final Set<String> warned = ConcurrentHashMap.newKeySet();
@@ -166,19 +177,19 @@ public class ReportQueryService {
     }
 
     /**
-     * Pharmacy sales are read from the first schema shape that exists at
-     * runtime: a dedicated pharmacy_sales table, then invoices tagged with an
-     * invoice_type / source_module of PHARMACY. Every attempt is defensive.
+     * Pharmacy sales from the dispensing ledger (dispensings.total_amount),
+     * falling back to PHARMACY-typed invoice lines. Both shapes exist in the
+     * V6/V7 schema; the dispensing ledger is the direct sales record.
      */
     public BigDecimal pharmacySales(Long orgId, LocalDate from, LocalDate to) {
         Map<String, Object> p = withDates(params("orgId", orgId), from, to);
         List<String> candidates = List.of(
-                "SELECT COALESCE(SUM(total_amount), 0) FROM pharmacy_sales WHERE " + ORG_SCOPE
-                        + " AND DATE(created_at) BETWEEN :from AND :to",
-                "SELECT COALESCE(SUM(total_amount), 0) FROM invoices WHERE " + ORG_SCOPE
-                        + " AND DATE(issued_at) BETWEEN :from AND :to AND UPPER(invoice_type) = 'PHARMACY'",
-                "SELECT COALESCE(SUM(total_amount), 0) FROM invoices WHERE " + ORG_SCOPE
-                        + " AND DATE(issued_at) BETWEEN :from AND :to AND UPPER(source_module) = 'PHARMACY'"
+                "SELECT COALESCE(SUM(total_amount), 0) FROM dispensings WHERE " + ORG_SCOPE
+                        + " AND DATE(dispensed_at) BETWEEN :from AND :to",
+                "SELECT COALESCE(SUM(i.line_total), 0) FROM invoice_items i"
+                        + " JOIN invoices inv ON inv.id = i.invoice_id"
+                        + " WHERE inv.branch_id IN (SELECT id FROM branches WHERE organization_id = :orgId)"
+                        + " AND i.item_type = 'PHARMACY' AND DATE(inv.issued_at) BETWEEN :from AND :to"
         );
         return firstSum("pharmacy.sales", candidates, p);
     }
@@ -504,7 +515,7 @@ public class ReportQueryService {
 
     private long count(String name, String sql, Map<String, Object> params) {
         try {
-            return asLong(query(sql, params).getSingleResult());
+            return asLong(inQueryTx(() -> query(sql, params).getSingleResult()));
         } catch (RuntimeException ex) {
             warnOnce(name, ex);
             return 0L;
@@ -513,7 +524,7 @@ public class ReportQueryService {
 
     private BigDecimal sum(String name, String sql, Map<String, Object> params) {
         try {
-            return asDecimal(query(sql, params).getSingleResult());
+            return asDecimal(inQueryTx(() -> query(sql, params).getSingleResult()));
         } catch (RuntimeException ex) {
             warnOnce(name, ex);
             return ZERO;
@@ -524,7 +535,7 @@ public class ReportQueryService {
         RuntimeException last = null;
         for (String sql : sqls) {
             try {
-                return asDecimal(query(sql, params).getSingleResult());
+                return asDecimal(inQueryTx(() -> query(sql, params).getSingleResult()));
             } catch (RuntimeException ex) {
                 last = ex;
             }
@@ -536,11 +547,19 @@ public class ReportQueryService {
     @SuppressWarnings("unchecked")
     private List<Object[]> rows(String name, String sql, Map<String, Object> params) {
         try {
-            return (List<Object[]>) query(sql, params).getResultList();
+            return inQueryTx(() -> (List<Object[]>) query(sql, params).getResultList());
         } catch (RuntimeException ex) {
             warnOnce(name, ex);
             return List.of();
         }
+    }
+
+    /** Runs one native query in its own read-only transaction so a SQL failure rolls back only itself. */
+    private <T> T inQueryTx(Supplier<T> work) {
+        DefaultTransactionDefinition definition = new DefaultTransactionDefinition();
+        definition.setPropagationBehavior(DefaultTransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        definition.setReadOnly(true);
+        return new TransactionTemplate(txManager, definition).execute(status -> work.get());
     }
 
     private Query query(String sql, Map<String, Object> params) {

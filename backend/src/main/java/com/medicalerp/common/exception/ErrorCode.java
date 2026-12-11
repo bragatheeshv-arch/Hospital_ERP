@@ -1,0 +1,24 @@
+package com.medicalerp.common.exception;
+
+/** Machine-readable error codes surfaced to the frontend. */
+public enum ErrorCode {
+    VALIDATION_FAILED,
+    AUTHENTICATION_FAILED,
+    INVALID_CREDENTIALS,
+    ACCOUNT_LOCKED,
+    ACCOUNT_DISABLED,
+    TOKEN_INVALID,
+    TOKEN_EXPIRED,
+    ACCESS_DENIED,
+    NOT_FOUND,
+    CONFLICT,
+    BRANCH_ACCESS_DENIED,
+    ORGANIZATION_ACCESS_DENIED,
+    BUSINESS_RULE_VIOLATION,
+    INSUFFICIENT_STOCK,
+    DOUBLE_BOOKING,
+    IMMUTABLE_RECORD,
+    FILE_TOO_LARGE,
+    UNSUPPORTED_FILE_TYPE,
+    INTERNAL_ERROR
+}

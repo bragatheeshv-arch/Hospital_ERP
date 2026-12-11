@@ -1,0 +1,23 @@
+# Build output — rebuilt inside the image.
+target/
+
+# VCS and local docs
+.git
+.gitignore
+*.md
+compile.log
+
+# IDE files
+.idea/
+*.iml
+.vscode/
+*.swp
+
+# Runtime data that must never enter a build context
+storage/
+logs/
+*.log
+
+# Image definition itself is not needed in the context
+Dockerfile
+.dockerignore

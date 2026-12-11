@@ -43,6 +43,7 @@ public class AuthService {
     private final JwtService jwtService;
     private final AppUserDetailsService userDetailsService;
     private final AuditService auditService;
+    private final LoginAttemptRecorder loginAttemptRecorder;
 
     @Value("${app.security.login.max-failed-attempts}")
     private int maxFailedAttempts;
@@ -58,13 +59,15 @@ public class AuthService {
                        PasswordEncoder passwordEncoder,
                        JwtService jwtService,
                        AppUserDetailsService userDetailsService,
-                       AuditService auditService) {
+                       AuditService auditService,
+                       LoginAttemptRecorder loginAttemptRecorder) {
         this.userRepository = userRepository;
         this.refreshTokenRepository = refreshTokenRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
         this.userDetailsService = userDetailsService;
         this.auditService = auditService;
+        this.loginAttemptRecorder = loginAttemptRecorder;
     }
 
     @Transactional
@@ -80,14 +83,13 @@ public class AuthService {
             throw new ApiException(ErrorCode.ACCOUNT_LOCKED, HttpStatus.LOCKED, "Account is temporarily locked. Try again later.");
         }
         if (!passwordEncoder.matches(request.password(), user.getPasswordHash())) {
-            int attempts = user.getFailedLoginAttempts() + 1;
-            user.setFailedLoginAttempts(attempts);
-            if (attempts >= maxFailedAttempts) {
-                user.setLockedUntil(Instant.now().plus(lockoutDuration));
-                user.setFailedLoginAttempts(0);
-            }
-            userRepository.save(user);
-            audit(user, null, AuditActions.LOGIN_FAILED, "user", String.valueOf(user.getId()), "Bad password", http);
+            // The counter/lockout and the LOGIN_FAILED audit are persisted by
+            // LoginAttemptRecorder in a REQUIRES_NEW transaction: this method's
+            // transaction rolls back when the exception below is thrown, which
+            // would otherwise lose the increment and lockout (and duplicate the
+            // audit if it were also written here).
+            loginAttemptRecorder.recordFailure(user.getId(), maxFailedAttempts, lockoutDuration,
+                    http == null ? null : http.getRemoteAddr());
             throw new ApiException(ErrorCode.INVALID_CREDENTIALS, HttpStatus.UNAUTHORIZED, "Invalid email or password");
         }
         if (!user.isEnabled()) {

@@ -1,0 +1,31 @@
+# Build output and dependencies live inside the image, not the context.
+node_modules/
+dist/
+dist-ssr/
+.vite/
+
+# VCS and local docs
+.git
+.gitignore
+*.md
+
+# Environment files — VITE_* values arrive as build args; local overrides stay out.
+.env
+.env.local
+.env.*.local
+
+# IDE files
+.idea/
+*.iml
+.vscode/
+*.swp
+
+# Logs and OS cruft
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
+
+# Image definition itself is not needed in the context
+Dockerfile
+.dockerignore

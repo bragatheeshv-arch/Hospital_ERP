@@ -1,0 +1,61 @@
+# Test profile: H2 in MySQL compatibility mode, schema generated from JPA
+# entities (Flyway carries MySQL-only DDL and the billing number sequences,
+# so it stays off), and no dev seeding (DevSeedRunner is @Profile("dev")
+# only; app.seed.enabled is also false here as a belt-and-braces switch).
+spring:
+  datasource:
+    url: jdbc:h2:mem:medicalerp_test;MODE=MySQL;DATABASE_TO_LOWER=TRUE;CASE_INSENSITIVE_IDENTIFIERS=TRUE;DB_CLOSE_DELAY=-1
+    username: sa
+    password: ''
+    driver-class-name: org.h2.Driver
+    hikari:
+      maximum-pool-size: 5
+      minimum-idle: 0
+      connection-timeout: 20000
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: create-drop
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+  flyway:
+    enabled: false
+  sql:
+    init:
+      mode: never
+
+app:
+  seed:
+    enabled: false
+    default-password: TestSeedPassw0rd!
+  documents:
+    storage-root: ./target/test-storage
+    max-size-bytes: 20971520
+    allowed-content-types:
+      - application/pdf
+      - image/png
+      - image/jpeg
+      - image/webp
+      - text/plain
+  security:
+    jwt:
+      # Plain string >= 32 bytes: JwtService uses the raw UTF-8 bytes as the
+      # HMAC key (Keys.hmacShaKeyFor), it does not Base64-decode the value.
+      secret: test-secret-for-integration-tests-only-0123456789abcdef
+      access-token-ttl: PT15M
+      refresh-token-ttl: P7D
+      refresh-cookie-name: merp_refresh
+      cookie-secure: false
+      cookie-same-site: Lax
+    cors:
+      allowed-origins: http://localhost:5173
+    login:
+      max-failed-attempts: 5
+      lockout-duration: PT15M
+
+logging:
+  level:
+    root: WARN
+    com.medicalerp: WARN

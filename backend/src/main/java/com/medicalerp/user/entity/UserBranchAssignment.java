@@ -23,9 +23,17 @@ public class UserBranchAssignment extends BaseEntity {
     @JoinColumn(name = "user_id", nullable = false)
     private User user;
 
+    // Read-only mirror of the FK column above so Spring Data derived queries can resolve "userId".
+    @Column(name = "user_id", insertable = false, updatable = false)
+    private Long userId;
+
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "branch_id", nullable = false)
     private Branch branch;
+
+    // Read-only mirror of the FK column above so Spring Data derived queries can resolve "branchId".
+    @Column(name = "branch_id", insertable = false, updatable = false)
+    private Long branchId;
 
     @Column(name = "assignment_role", length = 60)
     private String assignmentRole;

@@ -1,0 +1,103 @@
+-- V3: clinical core — patients, patient identifiers, doctors and appointments.
+-- Every table is branch-scoped; appointments resolve to one patient, one
+-- doctor and one department inside the branch that owns the encounter.
+
+CREATE TABLE patients (
+    id BIGINT NOT NULL AUTO_INCREMENT,
+    organization_id BIGINT NOT NULL,
+    branch_id BIGINT NOT NULL,
+    patient_number VARCHAR(40) NOT NULL,
+    full_name VARCHAR(200) NOT NULL,
+    date_of_birth DATE NULL,
+    gender VARCHAR(20) NULL,
+    phone VARCHAR(40) NULL,
+    email VARCHAR(160) NULL,
+    address VARCHAR(400) NULL,
+    emergency_contact_name VARCHAR(150) NULL,
+    emergency_contact_phone VARCHAR(40) NULL,
+    blood_group VARCHAR(5) NULL,
+    allergies VARCHAR(1000) NULL,
+    active BIT(1) NOT NULL DEFAULT b'1',
+    created_at DATETIME(6) NOT NULL,
+    updated_at DATETIME(6) NOT NULL,
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_patients_org_number (organization_id, patient_number),
+    KEY idx_patients_branch (branch_id),
+    KEY idx_patients_org (organization_id),
+    KEY idx_patients_full_name (full_name),
+    KEY idx_patients_phone (phone),
+    CONSTRAINT fk_patients_org FOREIGN KEY (organization_id) REFERENCES organizations (id),
+    CONSTRAINT fk_patients_branch FOREIGN KEY (branch_id) REFERENCES branches (id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE patient_identifiers (
+    id BIGINT NOT NULL AUTO_INCREMENT,
+    patient_id BIGINT NOT NULL,
+    branch_id BIGINT NOT NULL,
+    identifier_type VARCHAR(40) NOT NULL,
+    identifier_value VARCHAR(80) NOT NULL,
+    created_at DATETIME(6) NOT NULL,
+    updated_at DATETIME(6) NOT NULL,
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_patient_identifiers_branch_type_value (branch_id, identifier_type, identifier_value),
+    KEY idx_patient_identifiers_patient (patient_id),
+    KEY idx_patient_identifiers_branch (branch_id),
+    CONSTRAINT fk_patient_identifiers_patient FOREIGN KEY (patient_id) REFERENCES patients (id),
+    CONSTRAINT fk_patient_identifiers_branch FOREIGN KEY (branch_id) REFERENCES branches (id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE doctors (
+    id BIGINT NOT NULL AUTO_INCREMENT,
+    organization_id BIGINT NOT NULL,
+    branch_id BIGINT NOT NULL,
+    department_id BIGINT NOT NULL,
+    user_id BIGINT NULL,
+    full_name VARCHAR(200) NOT NULL,
+    specialization VARCHAR(120) NULL,
+    qualification VARCHAR(160) NULL,
+    contact_number VARCHAR(40) NULL,
+    email VARCHAR(160) NULL,
+    consultation_fee DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+    employment_status VARCHAR(30) NOT NULL DEFAULT 'ACTIVE',
+    available BIT(1) NOT NULL DEFAULT b'1',
+    created_at DATETIME(6) NOT NULL,
+    updated_at DATETIME(6) NOT NULL,
+    PRIMARY KEY (id),
+    KEY idx_doctors_branch (branch_id),
+    KEY idx_doctors_org (organization_id),
+    KEY idx_doctors_department (department_id),
+    KEY idx_doctors_user (user_id),
+    CONSTRAINT fk_doctors_org FOREIGN KEY (organization_id) REFERENCES organizations (id),
+    CONSTRAINT fk_doctors_branch FOREIGN KEY (branch_id) REFERENCES branches (id),
+    CONSTRAINT fk_doctors_department FOREIGN KEY (department_id) REFERENCES departments (id),
+    CONSTRAINT fk_doctors_user FOREIGN KEY (user_id) REFERENCES users (id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE appointments (
+    id BIGINT NOT NULL AUTO_INCREMENT,
+    organization_id BIGINT NOT NULL,
+    branch_id BIGINT NOT NULL,
+    patient_id BIGINT NOT NULL,
+    doctor_id BIGINT NOT NULL,
+    department_id BIGINT NOT NULL,
+    appointment_date DATE NOT NULL,
+    start_time TIME NOT NULL,
+    end_time TIME NOT NULL,
+    status VARCHAR(30) NOT NULL,
+    reason VARCHAR(500) NULL,
+    notes VARCHAR(1000) NULL,
+    created_by BIGINT NULL,
+    created_at DATETIME(6) NOT NULL,
+    updated_at DATETIME(6) NOT NULL,
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_appt_doctor_slot (doctor_id, appointment_date, start_time),
+    KEY idx_appointments_branch (branch_id, appointment_date),
+    KEY idx_appointments_org (organization_id),
+    KEY idx_appointments_patient (patient_id),
+    KEY idx_appointments_status (status),
+    CONSTRAINT fk_appointments_org FOREIGN KEY (organization_id) REFERENCES organizations (id),
+    CONSTRAINT fk_appointments_branch FOREIGN KEY (branch_id) REFERENCES branches (id),
+    CONSTRAINT fk_appointments_patient FOREIGN KEY (patient_id) REFERENCES patients (id),
+    CONSTRAINT fk_appointments_doctor FOREIGN KEY (doctor_id) REFERENCES doctors (id),
+    CONSTRAINT fk_appointments_department FOREIGN KEY (department_id) REFERENCES departments (id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

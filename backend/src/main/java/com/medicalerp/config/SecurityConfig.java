@@ -4,6 +4,7 @@ import com.medicalerp.security.JsonAuthenticationEntryPoint;
 import com.medicalerp.security.JwtAuthenticationFilter;
 import com.medicalerp.security.AppUserDetailsService;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -40,6 +41,30 @@ public class SecurityConfig {
         this.jwtAuthenticationFilter = jwtAuthenticationFilter;
         this.userDetailsService = userDetailsService;
         this.entryPoint = entryPoint;
+    }
+
+    // JsonAuthenticationEntryPoint is a @Component OncePerRequestFilter, so Spring Boot would
+    // also register it with the servlet container as a top-level filter. It is not a container
+    // filter at all: it only supplies the 401 JSON body, wired inline in filterChain() below.
+    // Disable Boot's redundant registration (least invasive: no change to the class itself).
+    @Bean
+    public FilterRegistrationBean<JsonAuthenticationEntryPoint> jsonAuthenticationEntryPointRegistration() {
+        FilterRegistrationBean<JsonAuthenticationEntryPoint> registration =
+                new FilterRegistrationBean<>(entryPoint);
+        registration.setEnabled(false);
+        return registration;
+    }
+
+    // Same redundant-registration shape for JwtAuthenticationFilter: it is a
+    // @Component OncePerRequestFilter that Boot would also register as a
+    // top-level servlet filter, but it must run only inside the security
+    // chain (addFilterBefore in filterChain()). Disable Boot's registration.
+    @Bean
+    public FilterRegistrationBean<JwtAuthenticationFilter> jwtAuthenticationFilterRegistration() {
+        FilterRegistrationBean<JwtAuthenticationFilter> registration =
+                new FilterRegistrationBean<>(jwtAuthenticationFilter);
+        registration.setEnabled(false);
+        return registration;
     }
 
     @Bean

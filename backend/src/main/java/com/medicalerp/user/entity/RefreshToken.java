@@ -22,6 +22,10 @@ public class RefreshToken extends BaseEntity {
     @JoinColumn(name = "user_id", nullable = false)
     private User user;
 
+    // Read-only mirror of the FK column above so Spring Data derived queries can resolve "userId".
+    @Column(name = "user_id", insertable = false, updatable = false)
+    private Long userId;
+
     @Column(name = "token_hash", nullable = false, unique = true, length = 128)
     private String tokenHash;
 

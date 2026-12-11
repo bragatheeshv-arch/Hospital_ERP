@@ -20,6 +20,10 @@ public class Branch extends BaseEntity {
     @JoinColumn(name = "organization_id", nullable = false)
     private Organization organization;
 
+    // Read-only mirror of the FK column above so Spring Data derived queries can resolve "organizationId".
+    @Column(name = "organization_id", insertable = false, updatable = false)
+    private Long organizationId;
+
     @Column(name = "name", nullable = false, length = 200)
     private String name;
 

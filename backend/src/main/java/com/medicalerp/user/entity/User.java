@@ -26,10 +26,18 @@ public class User extends BaseEntity {
     @JoinColumn(name = "organization_id", nullable = false)
     private Organization organization;
 
+    // Read-only mirror of the FK column above so Spring Data derived queries can resolve "organizationId".
+    @Column(name = "organization_id", insertable = false, updatable = false)
+    private Long organizationId;
+
     /** Optional default/home branch. Cross-branch access comes from assignments only. */
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "home_branch_id")
     private Branch homeBranch;
+
+    // Read-only mirror of the FK column above so Spring Data derived queries can resolve "homeBranchId".
+    @Column(name = "home_branch_id", insertable = false, updatable = false)
+    private Long homeBranchId;
 
     @Column(name = "email", nullable = false, length = 190)
     private String email;

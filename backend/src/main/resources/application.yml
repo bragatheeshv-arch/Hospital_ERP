@@ -52,7 +52,11 @@ management:
 app:
   security:
     jwt:
-      # Base64-encoded HMAC-SHA256 secret. MUST be overridden in every non-dev environment.
+      # HMAC-SHA256 secret, at least 32 bytes (256 bits) after decoding. MUST be overridden
+      # in every non-dev environment. Preferred form is standard Base64 (openssl rand -base64 48):
+      # JwtService Base64-decodes canonical values that decode to >=32 bytes; any other value
+      # falls back to its raw UTF-8 bytes with a startup WARN, and <32 bytes fails startup.
+      # Switching format rotates the signing key and invalidates outstanding access tokens.
       secret: ${JWT_SECRET:ZGV2LW9ubHktc2VjcmV0LWNoYW5nZS1tZS1pbi1wcm9kdWN0aW9uLTEyMzQ1Njc4OTA=}
       access-token-ttl: PT15M
       refresh-token-ttl: P7D
